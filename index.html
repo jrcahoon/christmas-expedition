@@ -269,7 +269,7 @@ async function resetAll(){
 }
 function load(){const o={};try{const old=JSON.parse(localStorage.getItem('xexp'))||{};
   KIDS.forEach(k=>{const v=localStorage.getItem('xexp-'+k);if(v)o[k]=JSON.parse(v);else if(old[k])o[k]=old[k]})}catch(e){}return o}
-const DEV=String(window.name).startsWith('dev-');
+const DEV=window.top!==window&&String(window.name).startsWith('dev-');
 function ans(s){
   const p=prog[kid];
   if(!p.started)return 'Intro screen';
@@ -521,7 +521,6 @@ R.ctap=async(s,el,done)=>{
     $('#tq').textContent=(s.tasks.length>1?`${ti+1} of ${s.tasks.length}: `:'')+t.q;
     $('#hint').textContent='';
     ps.classed('pulse',false).style('fill',null).style('stroke',null).style('stroke-width',null);
-    if(DEV)ps.filter(f=>f===tgt()).style('stroke','#1e9e5a').style('stroke-width',3);
   }
   ps.on('click',(e,f)=>{
     if(busy)return;
