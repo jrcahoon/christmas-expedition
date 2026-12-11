@@ -577,7 +577,7 @@ R.caesar=(s,el,done)=>{
 
 R.kana=(s,el,done)=>{
   const long=s.key.some(([k])=>k.length>2);
-  el.innerHTML=`<p><b>${esc(s.kh||'The key')}</b></p><div class="kkey${long?' wide':''}">${s.key.map(([k,r])=>`<div><b>${esc(k)}</b>${esc(r)}</div>`).join('')}</div>
+  el.innerHTML=`<p><b>${esc(s.kh||'The key')}</b></p><div class="kkey${long?' wide':''}">${[...s.key].sort((x,y)=>x[1].localeCompare(y[1])).map(([k,r])=>`<div><b>${esc(k)}</b>${esc(r)}</div>`).join('')}</div>
   <p><b>${esc(s.sh||'The sign')}</b></p><div class="kword${long?' wide':''}">${s.word.map(k=>`<span>${esc(k)}</span>`).join('')}</div>
   <form id="kf" class="row"><input id="ki" autocomplete="off" spellcheck="false" aria-label="Your answer" placeholder="${esc(s.ph||'Type the word in English letters')}"><button>Check</button></form><p class="msg" id="msg" aria-live="polite"></p>`;
   $('#kf').onsubmit=e=>{e.preventDefault();
