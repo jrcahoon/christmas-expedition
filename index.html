@@ -169,6 +169,9 @@ details.codes{margin-top:16px}details.codes summary{cursor:pointer;font-weight:8
 .openbox .otap{display:block;margin:-10px auto 0;background:var(--gold);color:#3a2a00;font-size:20px;padding:14px 26px;animation:bob 1.4s ease-in-out infinite}
 @keyframes bob{50%{transform:translateY(-6px)}}
 #snow3d{position:fixed;inset:0;z-index:-1;pointer-events:none}
+.mapbox.globe.space{background:radial-gradient(circle at 50% 45%,#10314a,#050d18 70%);max-width:640px;border-radius:20px}
+.globe3d{aspect-ratio:1/1;width:100%;max-height:70vh;margin:0 auto;cursor:grab}
+.globe3d:active{cursor:grabbing}
 .clue{background:var(--red);color:#fff;border-radius:18px;padding:16px 20px;margin:0 0 16px}
 .clue small{font-weight:800;opacity:.85}.clue p{margin:2px 0 0;font-size:clamp(19px,2.6vw,24px);font-weight:800;line-height:1.3}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}.flake{display:none}}
@@ -526,6 +529,70 @@ const FX=(()=>{
         sp.rotation.y=t*.2});
       return true;
     },
+    /* stage 1: a real 3D Earth. Drag to spin, pinch/scroll to zoom, tap a country to guess. */
+    async globe(host,fs,onPick){
+      const THREE=await load();if(!THREE||!host.isConnected)return null;
+      const box=document.createElement('div');box.className='globe3d';host.prepend(box);
+      host.querySelector('svg').style.display='none';host.classList.add('space');
+      const S=stage(THREE,box,{fov:35,pos:[0,0,3.7],look:[0,0,0]});
+      const max=S.r.capabilities.maxTextureSize>=4096?4096:2048,TW=max,TH=max/2;
+      const cv=document.createElement('canvas');cv.width=TW;cv.height=TH;const cx=cv.getContext('2d');
+      const proj=d3.geoEquirectangular().scale(TW/(2*Math.PI)).translate([TW/2,TH/2]),path=d3.geoPath(proj,cx);
+      const fills=new Map();let pulseF=null,on=false;
+      const grat=d3.geoGraticule10();
+      function paint(){
+        cx.fillStyle='#2a78a8';cx.fillRect(0,0,TW,TH);
+        cx.beginPath();path(grat);cx.strokeStyle='rgba(255,255,255,.16)';cx.lineWidth=TW/2048;cx.stroke();
+        fs.forEach(f=>{cx.beginPath();path(f);cx.fillStyle=f===pulseF&&on?'#f4c542':(fills.get(f)||'#efe8d4');cx.fill()});
+        cx.beginPath();fs.forEach(f=>path(f));cx.strokeStyle='#6f8f9e';cx.lineWidth=TW/1400;cx.stroke();
+        map.needsUpdate=true;
+      }
+      const map=new THREE.CanvasTexture(cv);map.colorSpace=THREE.SRGBColorSpace;map.anisotropy=S.r.capabilities.getMaxAnisotropy();
+      paint();
+      const earth=new THREE.Mesh(new THREE.SphereGeometry(1,96,64),new THREE.MeshStandardMaterial({map,roughness:.85,metalness:0}));
+      const G=new THREE.Group();G.add(earth);S.scene.add(G);
+      const glow=new THREE.Mesh(new THREE.SphereGeometry(1.07,64,48),new THREE.ShaderMaterial({transparent:true,side:THREE.BackSide,depthWrite:false,blending:THREE.AdditiveBlending,
+        vertexShader:'varying vec3 n;void main(){n=normalize(normalMatrix*normal);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+        fragmentShader:'varying vec3 n;void main(){float i=pow(.72-dot(n,vec3(0,0,1.)),2.2);gl_FragColor=vec4(.45,.8,1.,1.)*i;}'}));
+      S.scene.add(glow);
+      const sp=new Float32Array(900*3);for(let i=0;i<900;i++){const v=new THREE.Vector3().randomDirection().multiplyScalar(18+Math.random()*10);sp.set([v.x,v.y,v.z],i*3)}
+      const sg=new THREE.BufferGeometry();sg.setAttribute('position',new THREE.BufferAttribute(sp,3));
+      S.scene.add(new THREE.Points(sg,new THREE.PointsMaterial({color:0xffffff,size:.09,transparent:true,opacity:.8})));
+      // orientation: yaw a, pitch b. Euler XYZ => point faces +z when a=atan2(-x,z), b=atan2(y,z')
+      let a=-.35,b=.45,ta=null,tb=null,dist=3.7,tdist=3.7,idle=true;
+      const local=([lon,lat])=>{const ph=(lon+180)/360*2*Math.PI,th=(90-lat)/180*Math.PI;return [-Math.cos(ph)*Math.sin(th),Math.cos(th),Math.sin(ph)*Math.sin(th)]};
+      const face=ll=>{const [x,y,z]=local(ll),na=Math.atan2(-x,z),zp=Math.hypot(x,z);return [na,Math.atan2(y,zp)]};
+      [a,b]=face([10,25]);
+      const ray=new THREE.Raycaster(),ndc=new THREE.Vector2();
+      function pick(ev){const r=S.cv.getBoundingClientRect();ndc.set((ev.clientX-r.left)/r.width*2-1,-(ev.clientY-r.top)/r.height*2+1);
+        ray.setFromCamera(ndc,S.cam);const h=ray.intersectObject(earth)[0];if(!h)return null;
+        const lon=(h.uv.x-.5)*360,lat=(h.uv.y-.5)*180;return fs.find(f=>d3.geoContains(f,[lon,lat]))||'ocean'}
+      const pts=new Map();let moved=0,pinch0=null;
+      S.cv.style.touchAction='none';
+      S.cv.addEventListener('pointerdown',e=>{S.cv.setPointerCapture(e.pointerId);pts.set(e.pointerId,[e.clientX,e.clientY]);moved=0;idle=false;ta=tb=null;
+        if(pts.size===2){const [p,q]=[...pts.values()];pinch0={d:Math.hypot(p[0]-q[0],p[1]-q[1]),z:tdist}}});
+      S.cv.addEventListener('pointermove',e=>{if(!pts.has(e.pointerId))return;const o=pts.get(e.pointerId);pts.set(e.pointerId,[e.clientX,e.clientY]);
+        if(pts.size===2&&pinch0){const [p,q]=[...pts.values()];tdist=Math.max(1.35,Math.min(5,pinch0.z*pinch0.d/Math.max(20,Math.hypot(p[0]-q[0],p[1]-q[1]))));moved=99;return}
+        const dx=e.clientX-o[0],dy=e.clientY-o[1];moved+=Math.abs(dx)+Math.abs(dy);
+        const k=.0055*(dist-1)/2.7*(600/Math.max(300,S.cv.clientWidth));a+=dx*k;b=Math.max(-1.45,Math.min(1.45,b+dy*k))});
+      const up=e=>{if(!pts.has(e.pointerId))return;pts.delete(e.pointerId);if(pts.size<2)pinch0=null;
+        if(moved<8&&pts.size===0){const f=pick(e);if(f==='ocean')onPick(null);else if(f)onPick(f)}};
+      S.cv.addEventListener('pointerup',up);S.cv.addEventListener('pointercancel',e=>{pts.delete(e.pointerId);pinch0=null});
+      S.cv.addEventListener('wheel',e=>{e.preventDefault();idle=false;tdist=Math.max(1.35,Math.min(5,tdist*Math.exp(e.deltaY*.0015)))},{passive:false});
+      let last=0,pt=0;
+      S.loop(t=>{const dt=Math.min(.05,t-last);last=t;
+        if(idle)a+=dt*.08;
+        if(ta!=null){let d=((ta-a+Math.PI)%(2*Math.PI)+2*Math.PI)%(2*Math.PI)-Math.PI;a+=d*Math.min(1,dt*4);b+=(tb-b)*Math.min(1,dt*4);if(Math.abs(d)<.002&&Math.abs(tb-b)<.002)ta=tb=null}
+        dist+=(tdist-dist)*Math.min(1,dt*8);S.cam.position.z=dist;
+        G.rotation.set(b,a,0,'XYZ');
+        if(pulseF&&t-pt>.45){pt=t;on=!on;paint()}});
+      return {
+        fill(f,c){fills.set(f,c);if(f===pulseF)pulseF=null;paint()},
+        pulse(f){pulseF=f;paint()},
+        rotateTo(f){idle=false;[ta,tb]=face(d3.geoCentroid(f));tb=Math.max(-1.2,Math.min(1.2,tb))},
+        zoom(k){idle=false;tdist=Math.max(1.35,Math.min(5,tdist/k))}
+      };
+    },
     /* background: slow 3D snowfall behind the game */
     async snow(){
       if(still()||document.getElementById('snow3d'))return;const THREE=await load();if(!THREE)return;
@@ -566,7 +633,11 @@ R.globle=async(s,el,done)=>{
   $('#gl').innerHTML=fs.map(f=>f.properties.name).sort().map(n=>`<option value="${esc(n)}">`).join('');
   const guessed=new Map();let last=null,over=false;
   const maxD=world?11000:2600;
+  let G3=null;
+  const paintF=(f,c)=>{if(G3)G3.fill(f,c);else ps.filter(x=>x===f).style('fill',c).classed('pulse',false)};
+  const pulseF=f=>{if(G3)G3.pulse(f);else ps.filter(x=>x===f).classed('pulse',true)};
   function rotateTo(f){
+    if(G3)return G3.rotateTo(f);
     if(!world)return;
     const c=d3.geoCentroid(f),r0=proj.rotate(),r1=[-c[0],-c[1]*.7];
     const ip=d3.interpolate(r0,r1);
@@ -579,13 +650,13 @@ R.globle=async(s,el,done)=>{
     rotateTo(f);
     if(f===target){
       over=true;
-      ps.filter(d=>d===f).style('fill','#f4c542').classed('pulse',false);
+      paintF(f,'#f4c542');
       msg.textContent=`${name}! That's it!`;
       setTimeout(done,1100);return;
     }
     const d=dist(d3.geoCentroid(f),s.anchor),b=bearing(d3.geoCentroid(f),s.anchor);
     guessed.set(name,{d,b});
-    ps.filter(x=>x===f).style('fill',d3.interpolateRdYlBu(Math.min(d/maxD,1)));
+    paintF(f,d3.interpolateRdYlBu(Math.min(d/maxD,1)));
     const temp=d<maxD*.08?'Burning hot!':d<maxD*.2?'Hot!':d<maxD*.4?'Warm.':d<maxD*.65?'Cool.':'Freezing cold.';
     const trend=last==null?'':d<last?' Warmer than your last guess.':' Colder than your last guess.';
     msg.textContent=`${name}: ${temp}${trend}`;
@@ -593,7 +664,7 @@ R.globle=async(s,el,done)=>{
     $('#gs').innerHTML=[...guessed].sort((a,b)=>a[1].d-b[1].d).map(([n,g])=>`<li><span class="sw" style="background:${d3.interpolateRdYlBu(Math.min(g.d/maxD,1))}"></span><span>${esc(n)}</span><span>${fmt(g.d)} mi</span>${arrow(g.b)}</li>`).join('');
     const k=guessed.size;
     $('#hint').innerHTML=s.hints.filter(h=>k>=h[0]).map(h=>`<div>Hint: ${esc(h[1])}</div>`).join('');
-    if(k>=s.reveal){ps.filter(x=>x===target).classed('pulse',true);$('#hint').insertAdjacentHTML('beforeend','<div>Look for the flashing one!</div>')}
+    if(k>=s.reveal){pulseF(target);$('#hint').insertAdjacentHTML('beforeend','<div>Look for the flashing one!</div>')}
   }
   ps.on('click',(e,f)=>guess(f));
   $('#gf').onsubmit=e=>{e.preventDefault();const v=$('#gi').value,f=byName.get(norm(v));
@@ -613,6 +684,8 @@ R.globle=async(s,el,done)=>{
   svg.call(zoom).on('dblclick.zoom',null);
   $('#zi').onclick=()=>svg.transition().duration(250).call(zoom.scaleBy,1.8);
   $('#zo').onclick=()=>svg.transition().duration(250).call(zoom.scaleBy,1/1.8);
+  if(world&&!matchMedia('(prefers-reduced-motion:reduce)').matches)FX.globe(svg.node().parentNode,fs,f=>{if(f)guess(f);else $('#msg').textContent='That\'s ocean! Tap a country.'}).then(g=>{if(!g)return;G3=g;
+    $('#zi').onclick=()=>G3.zoom(1.6);$('#zo').onclick=()=>G3.zoom(1/1.6)});
 };
 
 R.tap=async(s,el,done)=>{
