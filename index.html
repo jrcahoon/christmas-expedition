@@ -948,7 +948,8 @@ function parent(){
 function start(data){
   prog=(data&&data.prog)||load();
   window.claude?.hot?.snapshot?.(()=>({prog}));
-  addEventListener('hashchange',render);
+  addEventListener('hashchange',()=>{prog=load();render();pull()});
+  addEventListener('storage',e=>{if(e.key&&e.key.startsWith('xexp-'))prog=load()});
   render();
   connect();
 }
