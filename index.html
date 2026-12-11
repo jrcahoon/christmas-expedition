@@ -12,7 +12,7 @@
 --bg:light-dark(#0f4a37,#082a20);--bg2:light-dark(#0b3a2b,#061f18);
 --card:light-dark(#ffffff,#10251f);--ink:light-dark(#14211c,#eef4f0);--soft:light-dark(#5a6b64,#a9bcb3);
 --line:light-dark(#dfe6e2,#24433a);--red:#d62839;--gold:#f4c542;--snow:#ffffff;
---ocean:light-dark(#bfe2f0,#163f52);--land:light-dark(#f2eee4,#2b3f3a);--edge:light-dark(#ffffff,#0f2a24)}
+--ocean:light-dark(#bfe2f0,#2b6f8c);--land:light-dark(#f2eee4,#d8d2c2);--edge:light-dark(#ffffff,#2b6f8c)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0}
@@ -46,7 +46,7 @@ main.band{padding-top:0}
 .mapbox svg{display:block;width:100%;height:auto;max-height:62vh}
 .land{fill:var(--land);stroke:var(--edge);stroke-width:.6;vector-effect:non-scaling-stroke}
 .land.focus{fill:light-dark(#fffaf0,#34504a)}
-.grat{fill:none;stroke:light-dark(rgba(255,255,255,.55),rgba(255,255,255,.08));stroke-width:.6}
+.grat{fill:none;stroke:light-dark(rgba(255,255,255,.55),rgba(255,255,255,.18));stroke-width:.6}
 .ocean{fill:var(--ocean)}
 .pulse{animation:pulse 1s ease-in-out infinite alternate;stroke:var(--red)!important;stroke-width:3!important}
 @keyframes pulse{to{fill:var(--gold)}}
@@ -394,16 +394,17 @@ const R={};
 
 R.globle=async(s,el,done)=>{
   const world=s.map==='world',W=world?600:960,H=world?600:600;
-  el.innerHTML=`${s.clue?`<div class="clue"><small>Clue</small><p>${esc(s.clue)}</p></div>`:''}<div class="mapbox${world?' globe':''}"><svg id="map" viewBox="0 0 ${W} ${H}"></svg></div>
+  el.innerHTML=`${s.clue?`<div class="clue"><small>Clue</small><p>${esc(s.clue)}</p></div>`:''}<div class="mapbox${world?' globe':''}"><svg id="map" viewBox="0 0 ${W} ${H}"></svg><div class="zbtns"><button type="button" id="zi" aria-label="Zoom in">+</button><button type="button" id="zo" aria-label="Zoom out">\u2212</button></div></div>
+  <p class="small" style="margin:6px 0 0;text-align:center">Pinch or scroll to zoom. ${world?'Drag to spin the globe.':'Drag to move around.'}</p>
   <form id="gf" class="row"><input id="gi" list="gl" autocomplete="off" aria-label="Your guess" placeholder="Type a ${world?'country':'state'}"><button>Guess</button></form>
   <datalist id="gl"></datalist><p class="msg" id="msg" aria-live="polite"></p><div class="hint" id="hint"></div><ol class="guesses" id="gs"></ol>`;
   const fs=await feats(s.map);
   const svg=d3.select('#map');
   const proj=world?d3.geoOrthographic().fitExtent([[8,8],[W-8,H-8]],{type:'Sphere'}).rotate([20,-25]):d3.geoAlbersUsa().fitExtent([[10,10],[W-10,H-10]],{type:'FeatureCollection',features:fs});
-  const path=d3.geoPath(proj);
-  if(world){svg.append('path').datum({type:'Sphere'}).attr('class','ocean');svg.append('path').datum(d3.geoGraticule10()).attr('class','grat')}
-  const ps=svg.append('g').selectAll('path').data(fs).join('path').attr('class','land').style('cursor','pointer');
-  const draw=()=>svg.selectAll('path').attr('d',path);
+  const path=d3.geoPath(proj),root=svg.append('g');
+  if(world){root.append('path').datum({type:'Sphere'}).attr('class','ocean');root.append('path').datum(d3.geoGraticule10()).attr('class','grat')}
+  const ps=root.append('g').selectAll('path').data(fs).join('path').attr('class','land').style('cursor','pointer');
+  const draw=()=>root.selectAll('path').attr('d',path);
   draw();
   const byName=new Map(fs.map(f=>[norm(f.properties.name),f]));
   const target=fs.find(f=>f.properties.name===s.target);
@@ -446,11 +447,19 @@ R.globle=async(s,el,done)=>{
     if(!v.trim())return;
     if(!f){$('#msg').textContent=`Hmm, I don't know "${v}". Try picking from the list.`;return}
     $('#gi').value='';guess(f)};
+  let zoom;
   if(world){
-    let r0,p0;
-    svg.call(d3.drag().on('start',e=>{r0=proj.rotate();p0=[e.x,e.y]}).on('drag',e=>{
-      const k=.35;proj.rotate([r0[0]+(e.x-p0[0])*k,Math.max(-80,Math.min(80,r0[1]-(e.y-p0[1])*k))]);draw()}));
+    const base=proj.scale();let pk=1,px=0,py=0;
+    zoom=d3.zoom().scaleExtent([1,8]).on('zoom',e=>{const t=e.transform;
+      if(t.k!==pk){proj.scale(base*t.k);pk=t.k}
+      else{const r=proj.rotate(),k=.35/t.k;proj.rotate([r[0]+(t.x-px)*k,Math.max(-80,Math.min(80,r[1]-(t.y-py)*k))])}
+      px=t.x;py=t.y;draw()});
+  }else{
+    zoom=d3.zoom().scaleExtent([1,8]).translateExtent([[0,0],[W,H]]).on('zoom',e=>root.attr('transform',e.transform));
   }
+  svg.call(zoom).on('dblclick.zoom',null);
+  $('#zi').onclick=()=>svg.transition().duration(250).call(zoom.scaleBy,1.8);
+  $('#zo').onclick=()=>svg.transition().duration(250).call(zoom.scaleBy,1/1.8);
 };
 
 R.tap=async(s,el,done)=>{
