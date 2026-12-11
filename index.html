@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Christmas Expedition</title>
+<title>Christmas Quest</title>
 <meta name="claude:search" content="A Christmas morning team geography scavenger hunt with trivia clues where each player follows their own trail of map games, quizzes and code puzzles to reveal a secret trip destination. After every stage players trade secret codes to unlock the next one together, like an escape room. Includes a spin-the-globe hot-and-cold country finder, tap-the-country landmark hunts, a cipher dial, Morse, Hangul, Greek letter and symbol decoders, times-table locks and a letter scramble, ending in a departure-board and boarding pass reveal. Similar to Globle, GeoGuessr and MapTap. A parent page makes QR codes for each player and has a dev mode showing all four player screens side by side.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;800&family=Nunito:wght@400;700;800&display=swap" rel="stylesheet">
@@ -167,7 +167,7 @@ details.codes{margin-top:16px}details.codes summary{cursor:pointer;font-weight:8
 </style>
 </head>
 <body>
-<header class="band"><div class="wrap top"><div class="brand">Christmas Expedition</div><div class="stamps" id="stamps"></div></div></header>
+<header class="band"><div class="wrap top"><div class="brand">Christmas Quest</div><div class="stamps" id="stamps"></div></div></header>
 <main class="band"><div class="wrap" id="app"><p style="color:#fff">Loading the expedition…</p></div></main>
 <div id="ov"></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
@@ -265,7 +265,7 @@ function drawWait(){
   tick();
 }
 function drawBoard(){
-  $('#tb').innerHTML=KIDS.map(k=>{const r=team[k];const t=!r||!r.started?'Not started':(T[k].stages[r.stage].type==='final'?'Trip revealed':`Stage ${r.stage+1}${r.gate?', waiting for the team':''}`);return `<li><b>${esc(T[k].name)}</b><span>${esc(t)}</span></li>`}).join('');
+  $('#tb').innerHTML=KIDS.map(k=>{const r=team[k];const t=!r||!r.started?'Not started':(T[k].stages[r.stage].type==='final'?'Gift revealed':`Stage ${r.stage+1}${r.gate?', waiting for the team':''}`);return `<li><b>${esc(T[k].name)}</b><span>${esc(t)}</span></li>`}).join('');
   $('#tbs').textContent=online()?'Live':'Not connected';
 }
 async function resetAll(){
@@ -356,7 +356,7 @@ function gate(){
   <details class="codes"><summary>No internet? Use team codes instead</summary>
   <div class="mycode"><small>Your secret code</small><b>${esc(T[kid].codes[p.i])}</b><small>Share it with your team.</small></div>
   <div class="locks">${sib.map(k=>`<label class="lock" id="l-${k}"><span>${esc(T[k].name)}</span><input id="c-${k}" autocomplete="off" autocapitalize="characters" spellcheck="false" value="${esc(p.codes[k]||'')}"><i aria-hidden="true"></i></label>`).join('')}</div>
-  <div class="row"><button id="unlock" disabled>${last?'Reveal my trip':'Unlock the next stage'}</button></div></details></div>`;
+  <div class="row"><button id="unlock" disabled>${last?'Reveal my gift':'Unlock the next stage'}</button></div></details></div>`;
   const check=()=>{let ok=true;
     sib.forEach(k=>{const v=up($('#c-'+k).value);p.codes[k]=v;const good=v===T[k].codes[p.i]||v===MASTER;
       $('#l-'+k).classList.toggle('ok',good);ok=ok&&good});
@@ -368,23 +368,24 @@ function gate(){
 }
 function intro(){
   const n=T[kid].name;
-  app.innerHTML=`<div class="intro"><div><h1>${esc(n)}, your Christmas expedition starts now.</h1>
-  <p>Somewhere on the map is a trip with your name on it. This is a team game: after every stage you'll wait for your brothers and sisters, and nobody moves on until everyone is through. Help each other out!</p>
-  <button id="start">Start the hunt</button></div>${SUITCASE(n)}</div>`;
+  app.innerHTML=`<div class="intro"><div><h1>${esc(n)}, your Christmas quest starts now.</h1>
+  <p>Your big Christmas gift is hidden at the end of this hunt. Solve every puzzle to find out what it is! This is a team game: after every stage you'll wait for your brothers and sisters, and nobody moves on until everyone is through. Help each other out!</p>
+  <button id="start">Start the hunt</button></div>${GIFT(n)}</div>`;
   $('#start').onclick=()=>{prog[kid].started=true;save();render()};
 }
-const SUITCASE=n=>`<svg viewBox="0 0 400 340" role="img" aria-label="A suitcase with a luggage tag for ${esc(n)}">
-<ellipse cx="200" cy="318" rx="160" ry="14" fill="rgba(0,0,0,.25)"/>
-<rect x="150" y="40" width="100" height="50" rx="18" fill="none" stroke="#5b2a12" stroke-width="16"/>
-<rect x="40" y="80" width="320" height="230" rx="28" fill="#c8312f"/>
-<rect x="40" y="80" width="320" height="40" rx="20" fill="#e0483f"/>
-<rect x="40" y="250" width="320" height="60" rx="0" fill="#a8241f" opacity=".6"/>
-<rect x="110" y="80" width="22" height="230" fill="#7a1a17"/><rect x="268" y="80" width="22" height="230" fill="#7a1a17"/>
-<circle cx="200" cy="190" r="46" fill="#f4c542"/><circle cx="200" cy="190" r="38" fill="none" stroke="#b88a00" stroke-width="3" stroke-dasharray="6 5"/>
-<text x="200" y="207" text-anchor="middle" font-family="Baloo 2" font-weight="800" font-size="48" fill="#5b3d00">?</text>
-<rect x="296" y="150" width="70" height="44" rx="6" fill="#ffffff" transform="rotate(14 330 172)"/>
-<text x="331" y="178" text-anchor="middle" font-family="Baloo 2" font-weight="800" font-size="15" fill="#14211c" transform="rotate(14 330 172)">${esc(n.toUpperCase())}</text>
-<path d="M300 112 C 310 130 318 140 318 152" stroke="#f2eee4" stroke-width="3" fill="none"/>
+const GIFT=n=>`<svg viewBox="0 0 400 340" role="img" aria-label="A wrapped present with a gift tag for ${esc(n)}">
+<ellipse cx="200" cy="320" rx="150" ry="14" fill="rgba(0,0,0,.25)"/>
+<rect x="70" y="140" width="260" height="175" rx="14" fill="#c8312f"/>
+<rect x="55" y="105" width="290" height="55" rx="12" fill="#e0483f"/>
+<rect x="182" y="105" width="36" height="210" fill="#f4c542"/>
+<rect x="70" y="160" width="260" height="14" fill="#a8241f" opacity=".5"/>
+<path d="M200 105 C 150 40 95 60 120 95 C 135 115 180 108 200 105 Z" fill="#f4c542" stroke="#b88a00" stroke-width="3"/>
+<path d="M200 105 C 250 40 305 60 280 95 C 265 115 220 108 200 105 Z" fill="#f4c542" stroke="#b88a00" stroke-width="3"/>
+<circle cx="200" cy="103" r="14" fill="#e6b52e" stroke="#b88a00" stroke-width="3"/>
+<path d="M218 120 C 245 150 262 160 282 170" stroke="#f2eee4" stroke-width="3" fill="none"/>
+<rect x="262" y="166" width="84" height="46" rx="8" fill="#ffffff" transform="rotate(12 304 189)"/>
+<text x="304" y="195" text-anchor="middle" font-family="Baloo 2" font-weight="800" font-size="15" fill="#14211c" transform="rotate(12 304 189)">${esc(n.toUpperCase())}</text>
+<text x="200" y="262" text-anchor="middle" font-family="Baloo 2" font-weight="800" font-size="64" fill="#ffffff" opacity=".9">?</text>
 <g fill="#fff" opacity=".9"><circle cx="70" cy="40" r="4"/><circle cx="350" cy="30" r="5"/><circle cx="30" cy="160" r="3"/><circle cx="380" cy="250" r="4"/><circle cx="100" cy="20" r="3"/></g>
 </svg>`;
 
