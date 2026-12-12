@@ -193,6 +193,7 @@ details.codes{margin-top:16px}details.codes summary{cursor:pointer;font-weight:8
 .later.on>*{opacity:1;transform:none}.later.on>*:nth-child(2){transition-delay:.25s}.later.on>*:nth-child(3){transition-delay:.5s}.later.on>*:nth-child(4){transition-delay:.7s}
 .barcode{height:46px;border-radius:4px;opacity:.9;background:repeating-linear-gradient(90deg,#fff 0 2px,transparent 2px 4px,#fff 4px 5px,transparent 5px 8px,#fff 8px 11px,transparent 11px 13px)}
 @media(max-width:560px){.barcode{width:90px}}
+.devpick label{margin-right:10px;white-space:nowrap;font-weight:700}.devpick input{width:auto;margin:0 4px 0 0;vertical-align:middle}
 .clue{background:var(--red);color:#fff;border-radius:18px;padding:16px 20px;margin:0 0 16px}
 .clue small{font-weight:800;opacity:.85}.clue p{margin:2px 0 0;font-size:clamp(19px,2.6vw,24px);font-weight:800;line-height:1.3}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}.flake{display:none}}
@@ -292,7 +293,7 @@ function drawWait(){
   }
   if(unlockTimer)return;
   let n=last?3:2;
-  const tick=()=>{if(n<=0){unlockTimer=null;p.gate=false;p.codes={};return next()}
+  const tick=()=>{if(n<=0){unlockTimer=null;return unlockTeam()}
     m.innerHTML=last?`Everyone is ready! Revealing in <b class="count">${n}</b>`:`Everyone is through! Unlocking stage ${p.i+2} in <b class="count">${n}</b>`;n--;unlockTimer=setTimeout(tick,1000)};
   tick();
 }
@@ -325,7 +326,7 @@ function devbar(){
   $('#dva').onclick=advance;$('#dvb').onclick=back;
 }
 function advance(){const p=prog[kid];if(!p.started){p.started=true;save();return render()}
-  if(p.gate){p.gate=false;p.codes={};return next()}
+  if(p.gate)return;
   if(T[kid].stages[p.i].type!=='final')win()}
 function back(){const p=prog[kid];if(p.gate)p.gate=false;else if(p.i>0)p.i--;else p.started=false;save();render()}
 addEventListener('message',e=>{if(!DEV||!kid||!e.data||typeof e.data.cmd!=='string')return;
@@ -335,9 +336,11 @@ function devPage(){
   document.body.classList.add('devmode');
   const base=location.href.split('#')[0];
   app.innerHTML=`<div class="devtop"><h2>Dev mode</h2><div class="row" style="margin:0"><button id="ab" class="ghost" type="button">Back all</button><button id="aa" type="button">Advance all</button><button id="ar" class="ghost" type="button">Reset all</button><a href="#" class="ghost btn">Parent page</a></div></div>
-  <p class="small" style="color:#fff;margin:6px 0 0">Each panel is a real player screen. Play it normally, or use Advance to skip a step. These panels are live: they change the real team progress the kids see. Press Reset all when you're done testing.</p>
+  <p class="small" style="color:#fff;margin:6px 0 0">Each panel is a real player screen. Play it normally, or use Advance to finish that kid's current stage (the team still unlocks together). These panels are live: they change the real team progress the kids see. Press Reset all when you're done testing.</p>
+  <p class="small devpick" style="color:#fff">Advance all and Back all control: ${KIDS.map(k=>`<label><input type="checkbox" data-k="${k}" checked> ${esc(T[k].name)}</label>`).join(' ')} <span style="opacity:.8">(untick anyone playing on a real phone)</span></p>
   <div class="devgrid">${KIDS.map(k=>`<iframe name="dev-${k}" title="${esc(T[k].name)}" src="${esc(base)}#${k}"></iframe>`).join('')}</div>`;
-  const send=cmd=>document.querySelectorAll('.devgrid iframe').forEach(f=>f.contentWindow.postMessage({cmd},'*'));
+  const on=k=>{const c=document.querySelector(`.devpick input[data-k="${k}"]`);return !c||c.checked};
+  const send=cmd=>document.querySelectorAll('.devgrid iframe').forEach(f=>{if(cmd==='reset'||on(f.name.slice(4)))f.contentWindow.postMessage({cmd},'*')});
   $('#aa').onclick=()=>send('advance');$('#ab').onclick=()=>send('back');$('#ar').onclick=async()=>{await resetAll();send('reset')};
 }
 
@@ -377,6 +380,7 @@ function render(){
   R[s.type](s,$('#body'),()=>win(s));
 }
 function next(){prog[kid].i++;save();render();window.scrollTo(0,0)}
+function unlockTeam(){const p=prog[kid];if(!p||!p.gate)return render();p.gate=false;p.codes={};next()}
 function win(){prog[kid].gate=true;save();render();window.scrollTo(0,0)}
 function gate(){
   const p=prog[kid],st=T[kid].stages,s=st[p.i],last=st[p.i+1].type==='final',total=st.length-1;
@@ -395,7 +399,7 @@ function gate(){
       $('#l-'+k).classList.toggle('ok',good);ok=ok&&good});
     try{localStorage.setItem('xexp-'+kid,JSON.stringify(p))}catch(e){}$('#unlock').disabled=!ok};
   sib.forEach(k=>$('#c-'+k).oninput=check);check();
-  $('#unlock').onclick=()=>{clearTimeout(unlockTimer);unlockTimer=null;p.gate=false;p.codes={};next()};
+  $('#unlock').onclick=()=>{clearTimeout(unlockTimer);unlockTimer=null;unlockTeam()};
   FX.coin(app.querySelector('.gate .seal'));
   drawWait();
   setTimeout(()=>{if($('#board2'))drawWait()},3000);
