@@ -232,8 +232,9 @@ let prog={},kid=null;
 function save(k=kid){try{if(!k)return;prog[k]?localStorage.setItem('xexp-'+k,JSON.stringify(prog[k])):localStorage.removeItem('xexp-'+k)}catch(e){}if(k&&prog[k])push(k)}
 /* ---------- live sync ---------- */
 const SB_URL='https://lbfxbagicwigbzktoxah.supabase.co',SB_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImxiZnhiYWdpY3dpZ2J6a3RveGFoIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTcwMDQ5MTMsImV4cCI6MjExMjU4MDkxM30.sfk1OfYYdA0wbIpkYWNzfWgasl8Z-qkhtA2OHTNabjU',GAME=(()=>{const g=new URLSearchParams(location.search).get('game');return g&&/^test-[a-z0-9-]{1,30}$/.test(g)?g:'xmas-2026'})();
-const BUILD='1797461972377';
+const BUILD='1797462157684';
 let sb=null,team={},lastSync=0,unlockTimer=null,epochNow=0;
+if(GAME.startsWith('test-'))window.__t={get prog(){return prog},get kid(){return kid},get sb(){return sb},T,BUILD,GAME,win:()=>win(),pull:()=>pull()};
 const rank=r=>!r||!r.started?0:1+r.stage*2+(r.gate?1:0);
 const toRow=(k,p)=>({game:GAME,kid:k,started:!!p.started,stage:p.i|0,gate:!!p.gate,epoch:p.epoch|0,updated_at:new Date().toISOString()});
 const fromRow=r=>({i:r.stage,started:r.started,gate:r.gate,epoch:r.epoch});
