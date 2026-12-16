@@ -231,22 +231,26 @@ const arrow=d=>`<span class="arw" style="transform:rotate(${Math.round(d)}deg)" 
 let prog={},kid=null;
 function save(k=kid){try{if(!k)return;prog[k]?localStorage.setItem('xexp-'+k,JSON.stringify(prog[k])):localStorage.removeItem('xexp-'+k)}catch(e){}if(k&&prog[k])push(k)}
 /* ---------- live sync ---------- */
-const SB_URL='https://lbfxbagicwigbzktoxah.supabase.co',SB_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImxiZnhiYWdpY3dpZ2J6a3RveGFoIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTcwMDQ5MTMsImV4cCI6MjExMjU4MDkxM30.sfk1OfYYdA0wbIpkYWNzfWgasl8Z-qkhtA2OHTNabjU',GAME='xmas-2026';
-let sb=null,team={},lastSync=0,unlockTimer=null;
+const SB_URL='https://lbfxbagicwigbzktoxah.supabase.co',SB_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImxiZnhiYWdpY3dpZ2J6a3RveGFoIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTcwMDQ5MTMsImV4cCI6MjExMjU4MDkxM30.sfk1OfYYdA0wbIpkYWNzfWgasl8Z-qkhtA2OHTNabjU',GAME=(()=>{const g=new URLSearchParams(location.search).get('game');return g&&/^test-[a-z0-9-]{1,30}$/.test(g)?g:'xmas-2026'})();
+const BUILD='1797461972377';
+let sb=null,team={},lastSync=0,unlockTimer=null,epochNow=0;
 const rank=r=>!r||!r.started?0:1+r.stage*2+(r.gate?1:0);
 const toRow=(k,p)=>({game:GAME,kid:k,started:!!p.started,stage:p.i|0,gate:!!p.gate,epoch:p.epoch|0,updated_at:new Date().toISOString()});
 const fromRow=r=>({i:r.stage,started:r.started,gate:r.gate,epoch:r.epoch});
 async function push(k){
   team[k]={...toRow(k,prog[k])};onTeam();
   if(!sb)return;
-  try{const {error}=await sb.from('game_progress').upsert(toRow(k,prog[k]));if(!error)lastSync=Date.now()}catch(e){}
+  try{const {data,error}=await sb.from('game_progress').upsert(toRow(k,prog[k])).select();
+    if(!error){lastSync=Date.now();(data||[]).forEach(r=>{if(adopt(r,true))render()})}}catch(e){}
 }
-function adopt(r){
+function adopt(r,echo){
+  if((r.epoch|0)<epochNow)return false;
+  if((r.epoch|0)>epochNow)epochNow=r.epoch|0;
   team[r.kid]=r;
   if(r.kid!==kid)return false;
   const p=prog[kid]||{i:0,started:false,epoch:0};
-  if((r.epoch|0)>(p.epoch|0)||((r.epoch|0)===(p.epoch|0)&&rank(r)>rank(toRow(kid,p)))){prog[kid]=fromRow(r);try{localStorage.setItem('xexp-'+kid,JSON.stringify(prog[kid]))}catch(e){}return true}
-  if(rank(toRow(kid,p))>rank(r)||(p.epoch|0)>(r.epoch|0))push(kid);
+  const lr=rank(toRow(kid,p));if((r.epoch|0)>(p.epoch|0)||((r.epoch|0)===(p.epoch|0)&&(rank(r)>lr||(echo&&rank(r)!==lr)))){clearTimeout(unlockTimer);unlockTimer=null;prog[kid]=fromRow(r);try{localStorage.setItem('xexp-'+kid,JSON.stringify(prog[kid]))}catch(e){}return true}
+  if(!echo&&(rank(toRow(kid,p))>rank(r)||(p.epoch|0)>(r.epoch|0)))push(kid);
   return false;
 }
 async function pull(){
@@ -264,12 +268,16 @@ function connect(){
   sb.channel('progress-'+GAME).on('postgres_changes',{event:'*',schema:'public',table:'game_progress',filter:'game=eq.'+GAME},
     ev=>{const r=ev.new;if(!r||!r.kid)return;lastSync=Date.now();adopt(r)?render():onTeam()}).subscribe();
   pull();setInterval(pull,8000);
+  const chk=async()=>{try{if(BUILD.startsWith('__'))return;const res=await fetch('version.txt?'+Date.now(),{cache:'no-store'});if(!res.ok)return;const v=(await res.text()).trim();if(!/^\d+$/.test(v))return;
+    const fin=kid&&prog[kid]&&T[kid].stages[prog[kid].i]?.type==='final';
+    if(v&&v!==BUILD&&!fin&&!unlockTimer)location.reload()}catch(e){}};
+  setInterval(chk,60000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)chk()});
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)pull()});
 }
 const online=()=>sb&&Date.now()-lastSync<25000;
 function status(k,i){
   const r=team[k];
-  if(!r||!r.started)return {ok:false,t:'hasn\'t started yet'};
+  if(!r||!r.started||(r.epoch|0)<epochNow)return {ok:false,t:'hasn\'t started yet'};
   if(r.stage>i||(r.stage===i&&r.gate))return {ok:true,t:'ready!'};
   const st=T[k].stages[r.stage];
   return {ok:false,t:r.stage<i?`still on stage ${r.stage+1}`:`working on ${st?st.title:'their stage'}`};
@@ -303,6 +311,7 @@ function drawBoard(){
 }
 async function resetAll(){
   const ep=Math.max(0,...KIDS.map(k=>(team[k]?.epoch|0)),...KIDS.map(k=>prog[k]?.epoch|0))+1;
+  epochNow=ep;
   KIDS.forEach(k=>{prog[k]={i:0,started:false,epoch:ep};try{localStorage.setItem('xexp-'+k,JSON.stringify(prog[k]))}catch(e){}team[k]=toRow(k,prog[k])});
   if(sb){try{await sb.from('game_progress').upsert(KIDS.map(k=>toRow(k,prog[k])))}catch(e){}}
   onTeam();
@@ -322,8 +331,8 @@ function devbar(){
   let b=$('#devbar');
   if(!b){b=document.createElement('div');b.id='devbar';document.body.prepend(b)}
   const p=prog[kid],s=T[kid].stages[p.i];
-  b.innerHTML=`<span><b>${esc(T[kid].name)}</b> · ${esc(ans(s))}</span><span><button id="dvb" type="button">Back</button><button id="dva" type="button">Advance</button></span>`;
-  $('#dva').onclick=advance;$('#dvb').onclick=back;
+  b.innerHTML=`<span><b>${esc(T[kid].name)}</b> · ${esc(ans(s))}</span><span><button id="dva" type="button">Advance</button></span>`;
+  $('#dva').onclick=advance;
 }
 function advance(){const p=prog[kid];if(!p.started){p.started=true;save();return render()}
   if(p.gate)return;
@@ -331,17 +340,17 @@ function advance(){const p=prog[kid];if(!p.started){p.started=true;save();return
 function back(){const p=prog[kid];if(p.gate)p.gate=false;else if(p.i>0)p.i--;else p.started=false;save();render()}
 addEventListener('message',e=>{if(!DEV||!kid||!e.data||typeof e.data.cmd!=='string')return;
   if(e.data.cmd==='advance')advance();else if(e.data.cmd==='back')back();
-  else if(e.data.cmd==='reset'){render()}});
+  else if(e.data.cmd==='reset'){clearTimeout(unlockTimer);unlockTimer=null;prog=load();render();pull()}});
 function devPage(){
   document.body.classList.add('devmode');
   const base=location.href.split('#')[0];
-  app.innerHTML=`<div class="devtop"><h2>Dev mode</h2><div class="row" style="margin:0"><button id="ab" class="ghost" type="button">Back all</button><button id="aa" type="button">Advance all</button><button id="ar" class="ghost" type="button">Reset all</button><a href="#" class="ghost btn">Parent page</a></div></div>
+  app.innerHTML=`<div class="devtop"><h2>Dev mode</h2><div class="row" style="margin:0"><button id="aa" type="button">Advance all</button><button id="ar" class="ghost" type="button">Reset all</button><a href="#" class="ghost btn">Parent page</a></div></div>
   <p class="small" style="color:#fff;margin:6px 0 0">Each panel is a real player screen. Play it normally, or use Advance to finish that kid's current stage (the team still unlocks together). These panels are live: they change the real team progress the kids see. Press Reset all when you're done testing.</p>
-  <p class="small devpick" style="color:#fff">Advance all and Back all control: ${KIDS.map(k=>`<label><input type="checkbox" data-k="${k}" checked> ${esc(T[k].name)}</label>`).join(' ')} <span style="opacity:.8">(untick anyone playing on a real phone)</span></p>
+  <p class="small devpick" style="color:#fff">Advance all controls: ${KIDS.map(k=>`<label><input type="checkbox" data-k="${k}" checked> ${esc(T[k].name)}</label>`).join(' ')} <span style="opacity:.8">(untick anyone playing on a real phone)</span></p>
   <div class="devgrid">${KIDS.map(k=>`<iframe name="dev-${k}" title="${esc(T[k].name)}" src="${esc(base)}#${k}"></iframe>`).join('')}</div>`;
   const on=k=>{const c=document.querySelector(`.devpick input[data-k="${k}"]`);return !c||c.checked};
   const send=cmd=>document.querySelectorAll('.devgrid iframe').forEach(f=>{if(cmd==='reset'||on(f.name.slice(4)))f.contentWindow.postMessage({cmd},'*')});
-  $('#aa').onclick=()=>send('advance');$('#ab').onclick=()=>send('back');$('#ar').onclick=async()=>{await resetAll();send('reset')};
+  $('#aa').onclick=()=>send('advance');$('#ar').onclick=async()=>{await resetAll();send('reset')};
 }
 
 const topo={};
@@ -397,7 +406,7 @@ function gate(){
   const check=()=>{let ok=true;
     sib.forEach(k=>{const v=up($('#c-'+k).value);p.codes[k]=v;const good=v===T[k].codes[p.i]||v===MASTER;
       $('#l-'+k).classList.toggle('ok',good);ok=ok&&good});
-    try{localStorage.setItem('xexp-'+kid,JSON.stringify(p))}catch(e){}$('#unlock').disabled=!ok};
+    try{localStorage.setItem('xexp-'+kid,JSON.stringify(prog[kid]))}catch(e){}$('#unlock').disabled=!ok};
   sib.forEach(k=>$('#c-'+k).oninput=check);check();
   $('#unlock').onclick=()=>{clearTimeout(unlockTimer);unlockTimer=null;unlockTeam()};
   FX.coin(app.querySelector('.gate .seal'));
@@ -953,7 +962,6 @@ function start(data){
   prog=(data&&data.prog)||load();
   window.claude?.hot?.snapshot?.(()=>({prog}));
   addEventListener('hashchange',()=>{prog=load();render();pull()});
-  addEventListener('storage',e=>{if(e.key&&e.key.startsWith('xexp-'))prog=load()});
   render();
   connect();
 }
