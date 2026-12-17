@@ -232,7 +232,7 @@ let prog={},kid=null;
 function save(k=kid){try{if(!k)return;prog[k]?localStorage.setItem('xexp-'+k,JSON.stringify(prog[k])):localStorage.removeItem('xexp-'+k)}catch(e){}if(k&&prog[k])push(k)}
 /* ---------- live sync ---------- */
 const SB_URL='https://lbfxbagicwigbzktoxah.supabase.co',SB_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImxiZnhiYWdpY3dpZ2J6a3RveGFoIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTcwMDQ5MTMsImV4cCI6MjExMjU4MDkxM30.sfk1OfYYdA0wbIpkYWNzfWgasl8Z-qkhtA2OHTNabjU',GAME=(()=>{const g=new URLSearchParams(location.search).get('game');return g&&/^test-[a-z0-9-]{1,30}$/.test(g)?g:'xmas-2026'})();
-const BUILD='1797462157684';
+const BUILD='1797467607378';
 let sb=null,team={},lastSync=0,unlockTimer=null,epochNow=0;
 if(GAME.startsWith('test-'))window.__t={get prog(){return prog},get kid(){return kid},get sb(){return sb},T,BUILD,GAME,win:()=>win(),pull:()=>pull()};
 const rank=r=>!r||!r.started?0:1+r.stage*2+(r.gate?1:0);
@@ -269,6 +269,7 @@ function connect(){
   sb.channel('progress-'+GAME).on('postgres_changes',{event:'*',schema:'public',table:'game_progress',filter:'game=eq.'+GAME},
     ev=>{const r=ev.new;if(!r||!r.kid)return;lastSync=Date.now();adopt(r)?render():onTeam()}).subscribe();
   pull();setInterval(pull,8000);
+  setTimeout(()=>{loadTopo('world');loadTopo('us')},300);
   const chk=async()=>{try{if(BUILD.startsWith('__'))return;const res=await fetch('version.txt?'+Date.now(),{cache:'no-store'});if(!res.ok)return;const v=(await res.text()).trim();if(!/^\d+$/.test(v))return;
     const fin=kid&&prog[kid]&&T[kid].stages[prog[kid].i]?.type==='final';
     if(v&&v!==BUILD&&!fin&&!unlockTimer)location.reload()}catch(e){}};
@@ -355,9 +356,14 @@ function devPage(){
 }
 
 const topo={};
+const topoP={};
+function loadTopo(f){ // keep retrying: a shaky connection must never leave a blank map
+  return topoP[f]=topoP[f]||(async()=>{for(let n=0;;n++){try{const r=await fetch(f+'.json');if(r.ok)return await r.json()}catch(e){}
+    await new Promise(r=>setTimeout(r,Math.min(8000,700*(n+1))))}})();
+}
 async function feats(m){
   const f=m==='us'||m==='california'?'us':'world';
-  if(!topo[f])topo[f]=await fetch(f+'.json').then(r=>r.json());
+  if(!topo[f])topo[f]=await loadTopo(f);
   const t=topo[f];
   return topojson.feature(t,f==='us'?t.objects.states:t.objects.countries).features;
 }
